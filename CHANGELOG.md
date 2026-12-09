@@ -5,7 +5,10 @@
 数字系の値オブジェクト10種（PostalCode / PhoneNumber / CorporateNumber / InvoiceNumber / JanCode /
 YuchoKigo / YuchoBango / BankCode / BranchCode / BankAccountNumber）の入力の扱いを厳しくし、
 チェックデジットの計算の誤りを2つ直した。EmailAddress と BankAccountType の入力の扱いも直した。
-既存のエラーメッセージの文言は変えていない（不正な UTF-8 のときのメールアドレスの文言だけ、入力値を含めない形にした）。
+既存のエラーメッセージのひな型は変えていない。ただし次の2点で、同じ入力に返る文言が変わる。
+- 不正な UTF-8 のとき、EmailAddress と BankAccountType の文言は入力値を含めない形にした
+- 英字などが混じった入力は桁数の判定より前にエラーになるため、「チェックデジットが正しくありません」ではなく
+  「13桁の数字で入力してください」などの桁数の文言になることがある（例: `CorporateNumber::of('X9700110005901')`）
 
 ### 入力の扱い
 
@@ -44,11 +47,14 @@ YuchoKigo / YuchoBango / BankCode / BranchCode / BankAccountNumber）の入力�
 
 - **EmailAddress**: 不正な UTF-8 をエラーにする。v1.3 までは `mb_strtolower` が置換文字に変え、
   `"taro\xFF@example.co.jp"` を `taro?@example.co.jp` として通していた（設定次第で不正バイトが消える・`0` になる）。
-  ASCII 以外の文字は小文字化の前にエラーにする（ケルビン記号 U+212A が `k` になり、`Kei@…` が `kei@…` として通っていた）
+  ASCII 以外の文字は小文字化の前にエラーにする（先頭がケルビン記号 U+212A の `\u{212A}ei@…` が、小文字化で `kei@…` になって通っていた。
+  エラー文に入る値は従来どおり小文字化したものなので、この入力では `kei@example.com` と表示される）
 - **BankAccountType**: 前後の全角空白を除いて受け付ける（`　普通　` が通らなかった）。
   `mb_internal_encoding` が UTF-8 以外でも `普通` や `１` を受け付ける。
   不正な UTF-8 はエラーにする（置換文字の設定次第で `"1\xFF"` や `"\xFF"` が `普通` として通っていた）。
-  数字系と違い、NBSP・不可視文字・語の間の空白は受け付けない（`普 通` `普通口座` もエラー）
+  数字系と違い、NBSP・不可視文字・語の間の空白は受け付けない（`普 通` `普通口座` もエラー）。
+  前後の扱いは、PHP の `trim()` が除く文字（半角空白・タブ・改行・NUL など）を元の入力の両端から除き、
+  続けて全角空白と半角空白だけを除く。そのため `"\t　普通　\r"` は通り（v1.3 はエラー）、`"　\t普通"` はエラーになる
 
 ### チェックデジットの修正
 

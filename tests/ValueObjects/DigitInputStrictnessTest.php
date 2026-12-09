@@ -534,19 +534,44 @@ class DigitInputStrictnessTest extends TestCase
         foreach ([...range(0x30, 0x39), ...range(0xFF10, 0xFF19)] as $cp) {
             $expected[$cp] = true;
         }
+        // 空白は実装と同じ式（/\s/u）を使わず固定の一覧にする（PCRE の版で集合が変わったら気づけるように）
+        $spaces = [];
+        foreach ([...range(0x09, 0x0D), 0x20, 0x85, 0xA0, 0x1680, 0x180E, ...range(0x2000, 0x200A), 0x2028, 0x2029, 0x202F, 0x205F, 0x3000] as $cp) {
+            $spaces[$cp] = true;
+        }
         $unexpected = [];
         for ($cp = 0x01; $cp <= 0xFFFF; $cp++) {
             if ($cp >= 0xD800 && $cp <= 0xDFFF) {
                 continue;
             }
             $ch = mb_chr($cp, 'UTF-8');
-            $isSpace = preg_match('/\s/u', $ch) === 1 || $cp === 0x3000;
+            $isSpace = isset($spaces[$cp]);
             $passes = DigitInput::digits('1'.$ch.'2') !== null;
             if ($passes !== (isset($expected[$cp]) || $isSpace)) {
                 $unexpected[] = sprintf('U+%04X(%s)', $cp, $passes ? '通る' : '弾く');
             }
         }
         $this->assertSame([], $unexpected);
+    }
+
+    public function test_BMPの外の文字は弾く(): void
+    {
+        // 数学用太字の数字・タグ文字・異体字セレクタ補助・私用面・絵文字
+        foreach ([0x1D7CE, 0x1D7D8, 0xE0001, 0xE0020, 0xE007F, 0xE0100, 0xF0000, 0x1F600, 0x10FFFF] as $cp) {
+            $this->assertNull(DigitInput::digits('1'.mb_chr($cp, 'UTF-8').'2'), sprintf('U+%04X', $cp));
+        }
+    }
+
+    public function test_電話番号は書式制御文字を区切りにしない(): void
+    {
+        foreach ([0x2061, 0x2062, 0x2063, 0x2064, 0x00AD, 0x061C] as $cp) {
+            try {
+                PhoneNumber::of('03'.mb_chr($cp, 'UTF-8').'12345678');
+                $this->fail(sprintf('通ってしまった: U+%04X', $cp));
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     public function test_BOMの上下の文字は弾く(): void

@@ -64,6 +64,8 @@ class BankAccountTypeTest extends TestCase
             "普通\u{00A0}", "\u{00A0}1", "\u{FEFF}普通", "\u{200B}普通", "普通\u{2003}",
             // 全角空白の内側の NUL（2回目の trim() で消えて通っていた）
             "　\0普通", "　\0　1", "　普通\0　", "　\0普通　",
+            // 全角空白の内側のタブ・改行（2回目の trim() は半角空白だけを除く）
+            "　\t普通", "　\n1", "普通\r　",
         ];
         foreach ($inputs as $input) {
             try {
@@ -96,5 +98,12 @@ class BankAccountTypeTest extends TestCase
         } finally {
             mb_substitute_character($saved);
         }
+    }
+
+    public function test_元の入力の両端はtrimが除く文字を除いてから全角空白を除く(): void
+    {
+        // 仕様の固定（2026-12-09 のレビュー4巡目で確認）。v1.3 はエラー
+        $this->assertSame('1', BankAccountType::of("\t　普通　\r")->code());
+        $this->assertSame('1', BankAccountType::of("\0　普通　\0")->code());
     }
 }

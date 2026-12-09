@@ -68,7 +68,8 @@ class EmailAddressTest extends TestCase
                 EmailAddress::of($input);
                 $this->fail('通ってしまった入力: '.$input);
             } catch (InvalidArgumentException $e) {
-                $this->assertStringContainsString('メールアドレスの形式が正しくありません', $e->getMessage());
+                // 文言は v1.3 と同じ形（入力値を小文字にして末尾に付ける）
+                $this->assertSame('メールアドレスの形式が正しくありません: '.mb_strtolower(trim($input), 'UTF-8'), $e->getMessage());
             }
         }
     }
@@ -78,6 +79,9 @@ class EmailAddressTest extends TestCase
         $savedEnc = mb_internal_encoding();
         $savedSub = mb_substitute_character();
         try {
+            // UTF-16LE では mb_strtolower（エンコーディング指定なし）が ASCII も小文字にしない
+            mb_internal_encoding('UTF-16LE');
+            $this->assertSame('a@b.co', EmailAddress::of('A@B.co')->value());
             mb_internal_encoding('SJIS-win');
             mb_substitute_character('none');
             $this->assertSame('kei@example.com', EmailAddress::of('Kei@Example.com')->value());
