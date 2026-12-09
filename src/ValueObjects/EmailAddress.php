@@ -16,7 +16,12 @@ final class EmailAddress
 
     public static function of(string $value): self
     {
-        $value = mb_strtolower(trim($value));
+        // 不正な UTF-8 は mb_strtolower が置換文字（? など）に変えて別のアドレスとして通してしまうので先に弾く（v1.4.0）
+        if (! mb_check_encoding($value, 'UTF-8')) {
+            throw new InvalidArgumentException('メールアドレスの形式が正しくありません');
+        }
+
+        $value = mb_strtolower(trim($value), 'UTF-8');
 
         if ($value === '') {
             throw new InvalidArgumentException('メールアドレスは空にできません');

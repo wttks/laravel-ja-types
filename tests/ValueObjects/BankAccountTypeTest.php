@@ -38,4 +38,22 @@ class BankAccountTypeTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         BankAccountType::of('3');
     }
+
+    public function test_前後の全角空白を除いて受け入れる(): void
+    {
+        $this->assertSame('1', BankAccountType::of('　普通　')->code());
+        $this->assertSame('2', BankAccountType::of(' 当座　')->code());
+    }
+
+    public function test_内部エンコーディングがUTF8以外でも受け入れる(): void
+    {
+        $saved = mb_internal_encoding();
+        try {
+            mb_internal_encoding('SJIS-win');
+            $this->assertSame('1', BankAccountType::of('普通')->code());
+            $this->assertSame('4', BankAccountType::of('４')->code());
+        } finally {
+            mb_internal_encoding($saved);
+        }
+    }
 }

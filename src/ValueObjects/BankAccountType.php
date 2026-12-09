@@ -25,7 +25,9 @@ final class BankAccountType
 
     public static function of(string $value): self
     {
-        $v = mb_convert_kana(trim($value), 'as');
+        // 変換元を UTF-8 に固定し、全角空白を半角にしてから前後を除く（v1.4.0。以前は mb_internal_encoding 次第で
+        // 「普通」も「１」も弾き、前後に全角空白の付いた「　普通　」も弾いていた）
+        $v = trim(mb_convert_kana(trim($value), 'as', 'UTF-8'));
 
         // コード指定（1/2/4）
         if (isset(self::TYPES[$v])) {
