@@ -92,7 +92,8 @@ class DigitInputStrictnessTest extends TestCase
     #[DataProvider('digitTypes')]
     public function test_全角数字も同じ値になる(Closure $make, string $valid, string $expected): void
     {
-        $this->assertSame($expected, $make(mb_convert_kana($valid, 'N'))->value());
+        // 変換元を UTF-8 に固定する（テストを走らせる環境の mb_internal_encoding に左右されないように）
+        $this->assertSame($expected, $make(mb_convert_kana($valid, 'N', 'UTF-8'))->value());
     }
 
     #[DataProvider('digitTypes')]
@@ -455,5 +456,67 @@ class DigitInputStrictnessTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('支店コードは3桁の数字で入力してください');
         BranchCode::of('');
+    }
+
+    public function test_不可視文字の範囲はすべて取り除き範囲の外は弾く(): void
+    {
+        // DigitInput::INVISIBLE_CLASS の範囲（端も含めてすべて）
+        $invisible = [...range(0x200B, 0x200F), ...range(0x202A, 0x202E), 0x2060, ...range(0x2066, 0x2069), 0xFEFF];
+        foreach ($invisible as $cp) {
+            $this->assertSame('0012', BankCode::of('1'.mb_chr($cp, 'UTF-8').'2')->value(), sprintf('U+%04X', $cp));
+        }
+        // 範囲のすぐ外・不可視に見えるが許さない文字（ソフトハイフン U+00AD、関数適用 U+2061、U+2065、U+206A、U+FEFE）
+        foreach ([0x00AD, 0x2061, 0x2065, 0x206A, 0xFEFE] as $cp) {
+            try {
+                BankCode::of('1'.mb_chr($cp, 'UTF-8').'2');
+                $this->fail(sprintf('通ってしまった: U+%04X', $cp));
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_不可視文字で隠したNULも通らない(): void
+    {
+        // trim() を不可視文字の除去より後に回すと BOM の後ろの NUL が消えて通ってしまう
+        foreach (["\u{FEFF}\0〒1234567", "\u{200B}\0".'1234567', '1234567'."\0\u{200B}"] as $input) {
+            try {
+                PostalCode::of($input);
+                $this->fail('通ってしまった入力: '.json_encode($input));
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_途中の改行は空白として通る(): void
+    {
+        // 仕様: /u 付き \s を区切りとして扱う（害が小さいので許容。2026-12-09 決定）
+        $this->assertSame('1234567', PostalCode::of("123\n4567")->value());
+        $this->assertSame('1234567', PostalCode::of("123\r\n4567")->value());
+    }
+
+    public function test_電話番号はダッシュ類をすべてハイフンに揃える(): void
+    {
+        foreach (['-', '－', '‐', '‑', '‒', '–', '—', '―', '⁃', '−', 'ー', 'ｰ'] as $dash) {
+            $this->assertSame('03-1234-5678', PhoneNumber::of('03'.$dash.'1234'.$dash.'5678')->value(), '文字: '.$dash);
+        }
+    }
+
+    public function test_ルールのエラー文は内部エンコーディングがUTF8以外でもJSONにできる(): void
+    {
+        $saved = mb_internal_encoding();
+        try {
+            mb_internal_encoding('SJIS-win');
+            $messages = [];
+            (new Rules\BankCode)->validate('bank_code', "1\xFF", function (string $message) use (&$messages) {
+                $messages[] = $message;
+            });
+            $this->assertCount(1, $messages);
+            $this->assertTrue(mb_check_encoding($messages[0], 'UTF-8'));
+            $this->assertNotFalse(json_encode($messages));
+        } finally {
+            mb_internal_encoding($saved);
+        }
     }
 }

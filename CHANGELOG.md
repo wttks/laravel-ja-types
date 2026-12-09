@@ -2,20 +2,22 @@
 
 ## v1.4.0（2026-12-09）
 
-数字系の値オブジェクト9種（PostalCode / PhoneNumber / CorporateNumber / InvoiceNumber / JanCode /
+数字系の値オブジェクト10種（PostalCode / PhoneNumber / CorporateNumber / InvoiceNumber / JanCode /
 YuchoKigo / YuchoBango / BankCode / BranchCode / BankAccountNumber）の入力の扱いを厳しくし、
-チェックデジットの計算の誤りを2つ直した。エラーメッセージの文言は変えていない。
+チェックデジットの計算の誤りを2つ直した。EmailAddress と BankAccountType の入力の扱いも直した。
+既存のエラーメッセージの文言は変えていない。
 
 ### 入力の扱い
 
 | 文字 | 扱い |
 |---|---|
 | 数字（全角も可） | 数字として読む |
-| 空白（半角・全角・NBSP などの Unicode 空白・タブ） | 区切りとして取り除く |
+| 空白（半角・全角・NBSP などの Unicode 空白・タブ・改行） | 区切りとして取り除く |
 | ハイフン/ダッシュ類 `- － ‐ ‑ ‒ – — ― ⁃ − ー ｰ` | 区切りとして取り除く（電話番号は `-` に揃えて残す） |
 | 目に見えない文字（ゼロ幅スペース・BOM・方向制御・WORD JOINER） | 取り除く |
 | 郵便番号の先頭の `〒`、インボイス番号の先頭の `T`/`t`（前の空白は可） | 取り除く |
 | 電話番号の括弧 `() （）` | 取り除く（位置は問わない・従来どおり） |
+| 元の入力の前後の NUL など `trim()` が除く文字 | 取り除く（従来どおり。途中にあればエラー） |
 | **上記以外（英字・記号・制御文字・他の文字体系の数字・不正な UTF-8 など）** | **エラー**（v1.3 までは黙って捨てていた） |
 
 ### 互換に注意
@@ -28,12 +30,21 @@ YuchoKigo / YuchoBango / BankCode / BranchCode / BankAccountNumber）の入力�
 | `BankAccountNumber::of('a1')` | `0000001` | エラー（`YuchoBango` も同様） |
 | `="0001"`、`'0001` など Excel/CSV 由来の記号付き | 記号を捨てて通る | エラー |
 | `03ｰ1234ｰ5678`（半角長音）の `PhoneNumber::value()` | `0312345678` | `03-1234-5678`（`digits()` と `equals()` は同じ） |
+| `03`＋ゼロ幅スペース等の不可視文字・全角幅の空白(U+2003)・行区切り(U+2028)＋`1234…` の `PhoneNumber::value()` | `03-1234-5678`（v1.3 の正規表現がバイト単位で誤ってハイフンにしていた） | `0312345678`（`digits()` と `equals()` は同じ） |
+| `登録番号T7000012050002`、`No.T7000012050002`、`7000012050002T`、`-T7000012050002`（インボイス番号） | 通る | エラー（T は先頭の1文字だけ。前に置けるのは空白と不可視文字） |
 | `03─1234─5678`（罫線 U+2500） | 通る | エラー |
 | 不正な UTF-8 | `mb_substitute_character` の設定次第で別の番号として通ることがあった | 常にエラー |
 
 - ルール（`Rules\*`）経由では、null・空文字は従来どおり検証しない。値オブジェクトを直接呼ぶ箇所（`BankCode::of($row->code ?? '')` など）は例外になるので確認すること
 - ルールのエラー文に入る入力値は、不正な UTF-8 を置き換えてから渡す（422 の JSON を作れなかった）
-- `mb_internal_encoding` が UTF-8 以外でも、全角の変換は UTF-8 として行う
+- `mb_internal_encoding` が UTF-8 以外でも、全角の変換は UTF-8 として行う（数字系10種と BankAccountType）
+
+### EmailAddress / BankAccountType
+
+- **EmailAddress**: 不正な UTF-8 をエラーにする。v1.3 までは `mb_strtolower` が置換文字に変え、
+  `"taro\xFF@example.co.jp"` を `taro?@example.co.jp` として通していた（設定次第で不正バイトが消える・`0` になる）
+- **BankAccountType**: 前後の全角空白を除いて受け付ける（`　普通　` が通らなかった）。
+  `mb_internal_encoding` が UTF-8 以外でも `普通` や `１` を受け付ける
 
 ### チェックデジットの修正
 
@@ -41,3 +52,5 @@ YuchoKigo / YuchoBango / BankCode / BranchCode / BankAccountNumber）の入力�
   正しい JAN の約8割を弾き、`49012341` のような誤った番号を通していた
 - **CorporateNumber / InvoiceNumber**: 国税庁の定義どおり `9 - (合計 mod 9)`（1〜9）にした。
   v1.3 までは 9 を 0 に置き換えていたため、チェックデジットが 9 の正しい番号を弾き、0 にした誤った番号を通していた
+- 確認に使った一次情報: GS1 Japan「チェックデジットの計算方法」、国税庁「法人番号のチェックデジットの計算」
+  （https://www.houjin-bangou.nta.go.jp/documents/checkdigit.pdf）。テストに両者の計算例を入れている
