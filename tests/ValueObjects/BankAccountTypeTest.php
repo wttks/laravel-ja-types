@@ -39,19 +39,13 @@ class BankAccountTypeTest extends TestCase
         BankAccountType::of('3');
     }
 
-    public function test_前後の全角空白を除いて受け入れる(): void
-    {
-        $this->assertSame('1', BankAccountType::of('　普通　')->code());
-        $this->assertSame('2', BankAccountType::of(' 当座　')->code());
-    }
-
-    public function test_内部エンコーディングがUTF8以外でも受け入れる(): void
+    public function test_内部エンコーディングがUTF8以外でも結果は同じ(): void
     {
         $saved = mb_internal_encoding();
         try {
             mb_internal_encoding('SJIS-win');
             $this->assertSame('1', BankAccountType::of('普通')->code());
-            $this->assertSame('4', BankAccountType::of('４')->code());
+            $this->assertSame('4', BankAccountType::of('4')->code());
         } finally {
             mb_internal_encoding($saved);
         }
@@ -75,8 +69,6 @@ class BankAccountTypeTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
-        // 元の入力の前後の NUL は従来どおり trim() で消える
-        $this->assertSame('1', BankAccountType::of("\0普通\0")->code());
     }
 
     public function test_不正なUTF8は置換文字の設定にかかわらず弾く(): void
@@ -100,10 +92,22 @@ class BankAccountTypeTest extends TestCase
         }
     }
 
-    public function test_元の入力の両端はtrimが除く文字を除いてから全角空白を除く(): void
+    public function test_完全一致だけを受け入れ前後の空白や全角は弾く(): void
     {
-        // 仕様の固定（2026-12-09 のレビュー4巡目で確認）。v1.3 はエラー
-        $this->assertSame('1', BankAccountType::of("\t　普通　\r")->code());
-        $this->assertSame('1', BankAccountType::of("\0　普通　\0")->code());
+        // 前後の空白の除去や全角→半角は呼び出し側の正規化に任せる（2026-12-09 決定）。v1.3 は以下の一部を通していた
+        $inputs = [
+            '１', '２', '４', ' 普通', '普通 ', "\t普通", "普通\n", "\0普通", '　普通　', ' 当座　', "\t　普通　\r", '1 ', ' 1',
+        ];
+        foreach ($inputs as $input) {
+            try {
+                BankAccountType::of($input);
+                $this->fail('通ってしまった入力: '.json_encode($input, JSON_UNESCAPED_UNICODE));
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('口座種別は 普通/当座/貯蓄 のいずれかで入力してください', $e->getMessage());
+            }
+        }
+        foreach (['1' => '1', '2' => '2', '4' => '4', '普通' => '1', '当座' => '2', '貯蓄' => '4'] as $input => $code) {
+            $this->assertSame($code, BankAccountType::of((string) $input)->code());
+        }
     }
 }
