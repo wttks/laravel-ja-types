@@ -3,6 +3,7 @@
 namespace Wttks\JaTypes\ValueObjects;
 
 use InvalidArgumentException;
+use Wttks\JaTypes\Support\DigitInput;
 
 /**
  * 法人番号 ValueObject
@@ -16,9 +17,8 @@ final class CorporateNumber
 
     public static function of(string $value): self
     {
-        // 全角→半角・ハイフン・スペース除去
-        $v = mb_convert_kana(trim($value), 'as');
-        $digits = preg_replace('/[^\d]/', '', $v);
+        // 区切り（空白・ハイフン類）以外の文字が混じっていればエラーにする（v1.4.0。以前は黙って捨てていた）
+        $digits = DigitInput::digits($value) ?? '';
 
         if (strlen($digits) !== 13) {
             throw new InvalidArgumentException("法人番号は13桁の数字で入力してください: {$value}");

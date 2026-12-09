@@ -3,6 +3,7 @@
 namespace Wttks\JaTypes\ValueObjects;
 
 use InvalidArgumentException;
+use Wttks\JaTypes\Support\DigitInput;
 
 /**
  * JANコード（EAN-8 / EAN-13）ValueObject
@@ -16,8 +17,8 @@ final class JanCode
 
     public static function of(string $value): self
     {
-        $v = mb_convert_kana(trim($value), 'as');
-        $digits = preg_replace('/[^\d]/', '', $v);
+        // 区切り（空白・ハイフン類）以外の文字が混じっていればエラーにする（v1.4.0。以前は黙って捨てていた）
+        $digits = DigitInput::digits($value) ?? '';
         $len = strlen($digits);
 
         if ($len !== 8 && $len !== 13) {
