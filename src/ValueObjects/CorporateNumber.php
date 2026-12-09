@@ -37,7 +37,7 @@ final class CorporateNumber
      * - 1桁目がチェックデジット
      * - 2〜13桁目（右から数えて12桁）に重みを掛けて合計
      * - 重み: 右から奇数番目=1、偶数番目=2
-     * - チェックデジット = 9 - (合計 mod 9)、9になる場合は0
+     * - チェックデジット = 9 - (合計 mod 9)。1〜9 になる（0 にはならない）
      */
     private static function isValidCheckDigit(string $digits): bool
     {
@@ -51,10 +51,8 @@ final class CorporateNumber
             $sum += $d * $weight;
         }
 
+        // 国税庁の定義どおり 9 - (合計 mod 9)。結果は 1〜9（v1.3 までは 9 を 0 に置き換えていて誤り）
         $expected = 9 - ($sum % 9);
-        if ($expected === 9) {
-            $expected = 0;
-        }
 
         return $check === $expected;
     }

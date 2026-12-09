@@ -44,6 +44,15 @@ class InvoiceNumberTest extends TestCase
         InvoiceNumber::of('T123456789012');
     }
 
+    public function test_チェックデジットが9になる番号を受け入れ0にした番号は弾く(): void
+    {
+        $this->assertSame('T9000000000009', InvoiceNumber::of('T9000000000009')->value());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('チェックデジット');
+        InvoiceNumber::of('T0000000000009');
+    }
+
     private static function buildValid(string $base12): string
     {
         $sum = 0;
@@ -51,8 +60,8 @@ class InvoiceNumberTest extends TestCase
             $weight = ((12 - $i) % 2 === 0) ? 2 : 1;
             $sum += (int)$base12[$i] * $weight;
         }
+        // 国税庁の定義どおり 1〜9（9 を 0 にしない）
         $check = 9 - ($sum % 9);
-        if ($check === 9) $check = 0;
         return (string)$check . $base12;
     }
 }

@@ -47,10 +47,8 @@ final class InvoiceNumber
             $sum += $d * $weight;
         }
 
+        // 国税庁の定義どおり 9 - (合計 mod 9)。結果は 1〜9（v1.3 までは 9 を 0 に置き換えていて誤り）
         $expected = 9 - ($sum % 9);
-        if ($expected === 9) {
-            $expected = 0;
-        }
 
         return $check === $expected;
     }

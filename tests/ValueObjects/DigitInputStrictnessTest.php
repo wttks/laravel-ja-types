@@ -48,7 +48,7 @@ class DigitInputStrictnessTest extends TestCase
             'YuchoKigo' => [static fn (string $v) => YuchoKigo::of($v), '10023', '10023'],
             'YuchoBango' => [static fn (string $v) => YuchoBango::of($v), '12345671', '12345671'],
             'JanCode13' => [static fn (string $v) => JanCode::of($v), '4901234567894', '4901234567894'],
-            'JanCode8' => [static fn (string $v) => JanCode::of($v), '49012341', '49012341'],
+            'JanCode8' => [static fn (string $v) => JanCode::of($v), '49012347', '49012347'],
         ];
     }
 

@@ -34,7 +34,7 @@ final class JanCode
 
     /**
      * EAN チェックデジット検証（モジュロ10加重平均）
-     * 右から2番目の桁から左へ: 奇数番目×1、偶数番目×3
+     * チェックデジットを除いた右端の桁から左へ: 奇数番目×3、偶数番目×1（GS1 の定義。v1.3 までは逆で、正しい JAN の多くを弾いていた）
      * (右端=チェックデジット は検証対象外)
      */
     private static function isValidCheckDigit(string $digits): bool
@@ -46,7 +46,7 @@ final class JanCode
             $d = (int) $digits[$i];
             // 右から数えた位置（チェックデジットを除く）
             $posFromRight = $len - 1 - $i;
-            $weight = ($posFromRight % 2 === 0) ? 3 : 1;
+            $weight = ($posFromRight % 2 === 1) ? 3 : 1;
             $sum += $d * $weight;
         }
 

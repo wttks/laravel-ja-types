@@ -51,6 +51,22 @@ class CorporateNumberTest extends TestCase
         $this->assertSame($valid, $cn->value());
     }
 
+    public function test_チェックデジットが9になる番号を受け入れ0にした番号は弾く(): void
+    {
+        // 基礎番号 000000000009: 合計 9 → 9 - (9 mod 9) = 9。v1.3 までは 9 を 0 に置き換えていて逆の結果だった
+        $this->assertSame('9000000000009', CorporateNumber::of('9000000000009')->value());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('チェックデジット');
+        CorporateNumber::of('0000000000009');
+    }
+
+    public function test_実在の法人番号を受け入れる(): void
+    {
+        // 国税庁の法人番号（公表情報）
+        $this->assertSame('7000012050002', CorporateNumber::of('7000012050002')->value());
+    }
+
     /** テスト用: 12桁の基礎番号から正しいチェックデジット付き13桁を生成 */
     private static function buildValid(string $base12): string
     {
@@ -61,10 +77,8 @@ class CorporateNumberTest extends TestCase
             $weight = ((12 - $i) % 2 === 0) ? 2 : 1;
             $sum += $d * $weight;
         }
+        // 国税庁の定義どおり 1〜9（9 を 0 にしない）
         $check = 9 - ($sum % 9);
-        if ($check === 9) {
-            $check = 0;
-        }
 
         return (string) $check.$base12;
     }

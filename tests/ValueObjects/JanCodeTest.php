@@ -18,9 +18,9 @@ class JanCodeTest extends TestCase
 
     public function test_有効な8桁JANコードを受け入れる(): void
     {
-        // 49012341: 4*1+9*3+0*1+1*3+2*1+3*3+4*1=4+27+0+3+2+9+4=49, 49%10=9, 10-9=1
-        $jan = JanCode::of('49012341');
-        $this->assertSame('49012341', $jan->value());
+        // 4901234|7: 右端から 4*3+3*1+2*3+1*1+0*3+9*1+4*3 = 12+3+6+1+0+9+12 = 43 → 10-3 = 7
+        $jan = JanCode::of('49012347');
+        $this->assertSame('49012347', $jan->value());
         $this->assertSame(8, $jan->length());
     }
 
@@ -28,6 +28,22 @@ class JanCodeTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         JanCode::of('4901234567890'); // 末尾0は不正
+    }
+
+    public function test_GS1の計算どおりのチェックデジットだけを受け入れる(): void
+    {
+        // v1.3 までは重みが逆で、正しい JAN の約8割を弾き、49012341 のような誤った番号を通していた
+        foreach (['4901234567894', '4006381333931', '49012347', '73513537', '96385074'] as $valid) {
+            $this->assertSame($valid, JanCode::of($valid)->value());
+        }
+        foreach (['4006381333932', '49012341', '73513538', '96385070'] as $invalid) {
+            try {
+                JanCode::of($invalid);
+                $this->fail('通ってしまった: '.$invalid);
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('チェックデジット', $e->getMessage());
+            }
+        }
     }
 
     public function test_12桁は無効(): void
