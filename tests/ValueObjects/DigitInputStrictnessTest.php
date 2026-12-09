@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Wttks\JaTypes\Rules;
+use Wttks\JaTypes\Support\DigitInput;
 use Wttks\JaTypes\ValueObjects\BankAccountNumber;
 use Wttks\JaTypes\ValueObjects\BankCode;
 use Wttks\JaTypes\ValueObjects\BranchCode;
@@ -515,6 +516,64 @@ class DigitInputStrictnessTest extends TestCase
             $this->assertCount(1, $messages);
             $this->assertTrue(mb_check_encoding($messages[0], 'UTF-8'));
             $this->assertNotFalse(json_encode($messages));
+        } finally {
+            mb_internal_encoding($saved);
+        }
+    }
+
+    public function test_BMP全体で通る文字の集合が仕様どおり(): void
+    {
+        // 数字で挟んで通る文字 = 区切り（ダッシュ類・Unicode 空白）・不可視文字・数字（全角含む）だけ
+        $expected = [];
+        foreach (['-', '－', '‐', '‑', '‒', '–', '—', '―', '⁃', '−', 'ー', 'ｰ'] as $d) {
+            $expected[mb_ord($d, 'UTF-8')] = true;
+        }
+        foreach ([...range(0x200B, 0x200F), ...range(0x202A, 0x202E), 0x2060, ...range(0x2066, 0x2069), 0xFEFF] as $cp) {
+            $expected[$cp] = true;
+        }
+        foreach ([...range(0x30, 0x39), ...range(0xFF10, 0xFF19)] as $cp) {
+            $expected[$cp] = true;
+        }
+        $unexpected = [];
+        for ($cp = 0x01; $cp <= 0xFFFF; $cp++) {
+            if ($cp >= 0xD800 && $cp <= 0xDFFF) {
+                continue;
+            }
+            $ch = mb_chr($cp, 'UTF-8');
+            $isSpace = preg_match('/\s/u', $ch) === 1 || $cp === 0x3000;
+            $passes = DigitInput::digits('1'.$ch.'2') !== null;
+            if ($passes !== (isset($expected[$cp]) || $isSpace)) {
+                $unexpected[] = sprintf('U+%04X(%s)', $cp, $passes ? '通る' : '弾く');
+            }
+        }
+        $this->assertSame([], $unexpected);
+    }
+
+    public function test_BOMの上下の文字は弾く(): void
+    {
+        foreach ([0xFEFE, 0xFF00] as $cp) {
+            $this->assertNull(DigitInput::digits('1'.mb_chr($cp, 'UTF-8').'2'), sprintf('U+%04X', $cp));
+        }
+    }
+
+    public function test_電話番号は不可視文字や改行ではハイフンにしない(): void
+    {
+        // v1.3 は /u 無しの正規表現がバイト単位でゼロ幅スペース等をハイフンにしていた（CHANGELOG 参照）
+        foreach (["\u{200B}", "\u{2060}", "\u{2066}", "\u{FEFF}", "\u{2003}", "\u{2028}", "\n", "\r\n"] as $ch) {
+            $this->assertSame('0312345678', PhoneNumber::of('03'.$ch.'1234'.$ch.'5678')->value(), json_encode($ch));
+        }
+    }
+
+    public function test_SJIS環境でもルールのエラー文は日本語のまま(): void
+    {
+        $saved = mb_internal_encoding();
+        try {
+            mb_internal_encoding('SJIS-win');
+            $messages = [];
+            (new Rules\BankCode)->validate('bank_code', "1\xFF", function (string $message) use (&$messages) {
+                $messages[] = $message;
+            });
+            $this->assertStringContainsString('金融機関コードは4桁の数字で入力してください', $messages[0] ?? '');
         } finally {
             mb_internal_encoding($saved);
         }
