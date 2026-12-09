@@ -26,7 +26,9 @@ final class BankAccountType
     public static function of(string $value): self
     {
         // 完全一致で判定する（v1.4.0）。前後の空白の除去や全角→半角の変換は行わない。
-        // 必要なら呼び出し側で正規化（Str::normalizeJa() 等）してから渡す（2026-12-09 決定）。
+        // 必要なら呼び出し側で正規化（laravel-str-ja の Str::sanitizeJa() 等。normalizeJa() は前後の空白を除かない）してから渡す（2026-12-09 決定）。
+        // ※ 引数は string 型。strict_types を宣言していない呼び出し元では PHP が true や 1.0 を '1' に変えてから渡すので、
+        //   その場合は「普通」になる（v1.3 から同じ）。Rules\BankAccountType は文字列と整数以外を入力エラーにする
         // v1.3 までは trim() と mb_convert_kana を通していたため、mb_internal_encoding や置換文字の設定次第で
         // 結果が変わり、不正な UTF-8 が「普通」として通ることもあった
         $v = $value;
