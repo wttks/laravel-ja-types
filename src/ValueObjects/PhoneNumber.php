@@ -3,6 +3,7 @@
 namespace Wttks\JaTypes\ValueObjects;
 
 use InvalidArgumentException;
+use Wttks\JaTypes\Support\DigitInput;
 
 /**
  * 電話番号 ValueObject（国内番号）
@@ -18,13 +19,15 @@ final class PhoneNumber
     public static function of(string $value): self
     {
         // 全角→半角
-        $v = mb_convert_kana(trim($value), 'as');
-        // 括弧・スペース除去
-        $v = preg_replace('/[（(）)\s　]/', '', $v);
-        // 全角ハイフン類 → 半角ハイフン
-        $v = preg_replace('/[－−–—ー]/', '-', $v);
-        // 数字とハイフン以外を除去
-        $v = preg_replace('/[^\d\-]/', '', $v);
+        $v = DigitInput::toHalfWidth($value);
+        // 括弧・空白を除去（/u が無いと多バイト文字をバイト単位で扱ってしまう）
+        $v = preg_replace('/[()（）\s]/u', '', $v) ?? '';
+        // ハイフン/ダッシュ類 → 半角ハイフン
+        $v = preg_replace('/['.DigitInput::DASH_CLASS.']/u', '-', $v) ?? '';
+        // 数字とハイフン以外が混じっていればエラー（v1.4.0。以前は黙って捨てていた）
+        if ($v === '' || preg_match('/[^\d\-]/', $v)) {
+            throw new InvalidArgumentException("電話番号の形式が正しくありません: {$value}");
+        }
         $v = trim($v, '-');
         $v = preg_replace('/-{2,}/', '-', $v);
 
