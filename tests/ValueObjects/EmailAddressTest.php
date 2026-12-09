@@ -52,4 +52,41 @@ class EmailAddressTest extends TestCase
         });
         $this->assertTrue($failed);
     }
+
+    public function test_空は空の文言でエラー(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('メールアドレスは空にできません');
+        EmailAddress::of('  ');
+    }
+
+    public function test_小文字にするとASCIIになる文字も弾く(): void
+    {
+        // ケルビン記号 U+212A は小文字にすると k になる。小文字化の後で判定すると kei@example.com として通っていた
+        foreach (["\u{212A}ei@Example.com", "taro@\u{212A}.co.jp", "İ@example.com", "taro@ｅxample.com"] as $input) {
+            try {
+                EmailAddress::of($input);
+                $this->fail('通ってしまった入力: '.$input);
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('メールアドレスの形式が正しくありません', $e->getMessage());
+            }
+        }
+    }
+
+    public function test_内部エンコーディングがUTF8以外でも同じ結果(): void
+    {
+        $savedEnc = mb_internal_encoding();
+        $savedSub = mb_substitute_character();
+        try {
+            mb_internal_encoding('SJIS-win');
+            mb_substitute_character('none');
+            $this->assertSame('kei@example.com', EmailAddress::of('Kei@Example.com')->value());
+            // SJIS-win として読むと「あ」になるバイト列。UTF-8 としては不正なので弾く
+            $this->expectException(InvalidArgumentException::class);
+            EmailAddress::of("a\x82\xA0@example.com");
+        } finally {
+            mb_internal_encoding($savedEnc);
+            mb_substitute_character($savedSub);
+        }
+    }
 }

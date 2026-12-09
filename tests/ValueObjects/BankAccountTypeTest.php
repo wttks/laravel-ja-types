@@ -56,4 +56,45 @@ class BankAccountTypeTest extends TestCase
             mb_internal_encoding($saved);
         }
     }
+
+    public function test_名称や記号の前後以外に何か付いたものは弾く(): void
+    {
+        $inputs = [
+            '普 通', '普　通', '普通口座', '普通預金', '普', 'ふつう', 'ﾌﾂｳ', '3', '0', '11', '01', '+1', '1.0', '①',
+            "普通\u{00A0}", "\u{00A0}1", "\u{FEFF}普通", "\u{200B}普通", "普通\u{2003}",
+            // 全角空白の内側の NUL（2回目の trim() で消えて通っていた）
+            "　\0普通", "　\0　1", "　普通\0　", "　\0普通　",
+        ];
+        foreach ($inputs as $input) {
+            try {
+                BankAccountType::of($input);
+                $this->fail('通ってしまった入力: '.json_encode($input, JSON_UNESCAPED_UNICODE));
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        // 元の入力の前後の NUL は従来どおり trim() で消える
+        $this->assertSame('1', BankAccountType::of("\0普通\0")->code());
+    }
+
+    public function test_不正なUTF8は置換文字の設定にかかわらず弾く(): void
+    {
+        // 設定次第で不正バイトが消える・空白や数字に化けて、有効な種別として通っていた
+        $saved = mb_substitute_character();
+        try {
+            foreach ([0x3F, 'none', 0x20, 0x31, 'long'] as $setting) {
+                mb_substitute_character($setting);
+                foreach (["普通\xFF", "普\xFF通", "\xFF1", "1\xE3\x81", "4\xC0\xAF", "\xFF", "1\xFF"] as $input) {
+                    try {
+                        BankAccountType::of($input);
+                        $this->fail('通ってしまった（設定: '.var_export($setting, true).'）');
+                    } catch (InvalidArgumentException $e) {
+                        $this->assertTrue(mb_check_encoding($e->getMessage(), 'UTF-8'));
+                    }
+                }
+            }
+        } finally {
+            mb_substitute_character($saved);
+        }
+    }
 }
