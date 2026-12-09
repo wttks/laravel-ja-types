@@ -51,14 +51,14 @@ class BankAccountTypeTest extends TestCase
         }
     }
 
-    public function test_名称や記号の前後以外に何か付いたものは弾く(): void
+    public function test_名称やコードと一致しないものは弾く(): void
     {
         $inputs = [
             '普 通', '普　通', '普通口座', '普通預金', '普', 'ふつう', 'ﾌﾂｳ', '3', '0', '11', '01', '+1', '1.0', '①',
             "普通\u{00A0}", "\u{00A0}1", "\u{FEFF}普通", "\u{200B}普通", "普通\u{2003}",
-            // 全角空白の内側の NUL（2回目の trim() で消えて通っていた）
+            // 全角空白の内側の NUL（v1.4.0 の途中の版で、2回目の trim() により消えて通っていた）
             "　\0普通", "　\0　1", "　普通\0　", "　\0普通　",
-            // 全角空白の内側のタブ・改行（2回目の trim() は半角空白だけを除く）
+            // 全角空白の内側のタブ・改行（v1.4.0 の途中の版で、並び順によって結果が変わっていた）
             "　\t普通", "　\n1", "普通\r　",
         ];
         foreach ($inputs as $input) {
@@ -83,7 +83,8 @@ class BankAccountTypeTest extends TestCase
                         BankAccountType::of($input);
                         $this->fail('通ってしまった（設定: '.var_export($setting, true).'）');
                     } catch (InvalidArgumentException $e) {
-                        $this->assertTrue(mb_check_encoding($e->getMessage(), 'UTF-8'));
+                        // 不正な UTF-8 は入力値の一部（置き換えたものも含む）もエラー文に入れない
+                        $this->assertSame('口座種別は 普通/当座/貯蓄 のいずれかで入力してください', $e->getMessage());
                     }
                 }
             }
@@ -109,5 +110,46 @@ class BankAccountTypeTest extends TestCase
         foreach (['1' => '1', '2' => '2', '4' => '4', '普通' => '1', '当座' => '2', '貯蓄' => '4'] as $input => $code) {
             $this->assertSame($code, BankAccountType::of((string) $input)->code());
         }
+    }
+
+    public function test_正しい値の前後どちらか一方に空白や制御文字が付いたものは弾く(): void
+    {
+        // 前・後のどちらか片方だけを除く実装（rtrim や ltrim）に戻ったときに捕まえるため、6値 × 前後 × 文字の総当たりにする
+        $edges = [' ', "\t", "\n", "\r", "\v", "\f", "\0", '　', "\u{00A0}", "\u{FEFF}", "\u{200B}"];
+        foreach (['1', '2', '4', '普通', '当座', '貯蓄'] as $valid) {
+            foreach ($edges as $edge) {
+                foreach ([$edge.$valid, $valid.$edge] as $input) {
+                    try {
+                        BankAccountType::of($input);
+                        $this->fail('通ってしまった入力: '.json_encode($input, JSON_UNESCAPED_UNICODE));
+                    } catch (InvalidArgumentException) {
+                        $this->addToAssertionCount(1);
+                    }
+                }
+            }
+        }
+    }
+
+    public function test_正しいUTF8の入力はエラー文に入力値を入れる(): void
+    {
+        // エラー文のひな型は v1.3 から変えていない
+        foreach (['3' => '3', ' 普通' => ' 普通', '１' => '１'] as $input => $shown) {
+            try {
+                BankAccountType::of((string) $input);
+                $this->fail('通ってしまった入力: '.$input);
+            } catch (InvalidArgumentException $e) {
+                $this->assertSame("口座種別は 普通/当座/貯蓄 のいずれかで入力してください: {$shown}", $e->getMessage());
+            }
+        }
+    }
+
+    public function test_文字列化すると名称になり_同じ種別だけが等しい(): void
+    {
+        $this->assertSame('普通', (string) BankAccountType::of('1'));
+        $this->assertSame('当座', (string) BankAccountType::of('当座'));
+        $this->assertSame('貯蓄', (string) BankAccountType::of('4'));
+        $this->assertTrue(BankAccountType::of('1')->equals(BankAccountType::of('普通')));
+        $this->assertFalse(BankAccountType::of('1')->equals(BankAccountType::of('2')));
+        $this->assertFalse(BankAccountType::of('当座')->equals(BankAccountType::of('貯蓄')));
     }
 }

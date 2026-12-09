@@ -83,4 +83,17 @@ class RulesInputTypeTest extends TestCase
         $this->assertNotSame([], $failures);
         $this->assertNotSame([':attributeは文字列で入力してください。'], $failures);
     }
+
+    /**
+     * 口座種別はルール経由でも完全一致（v1.4.0）。前後の空白を除くのは呼び出し側（Str::sanitizeJa() 等）。
+     */
+    public function test_口座種別はルール経由でも前後の空白や全角を通さない(): void
+    {
+        foreach (['1 ', ' 1', "普通\0", "\t普通", '　普通　', '１'] as $value) {
+            $this->assertCount(1, $this->failuresOf(new Rules\BankAccountType, $value), json_encode($value, JSON_UNESCAPED_UNICODE));
+        }
+        foreach (['1', '普通', 4] as $value) {
+            $this->assertSame([], $this->failuresOf(new Rules\BankAccountType, $value));
+        }
+    }
 }

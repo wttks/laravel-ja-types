@@ -35,7 +35,8 @@ class EmailAddressTest extends TestCase
                         EmailAddress::of($input);
                         $this->fail('不正な UTF-8 が通ってしまった（設定: '.var_export($setting, true).'）');
                     } catch (InvalidArgumentException $e) {
-                        $this->assertTrue(mb_check_encoding($e->getMessage(), 'UTF-8'));
+                        // 不正な UTF-8 は入力値の一部（置き換えたものも含む）もエラー文に入れない
+                        $this->assertSame('メールアドレスの形式が正しくありません', $e->getMessage());
                     }
                 }
             }
