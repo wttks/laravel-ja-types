@@ -18,8 +18,8 @@ final class PhoneNumber
 
     public static function of(string $value): self
     {
-        // 全角→半角
-        $v = DigitInput::toHalfWidth($value);
+        // 不正な UTF-8 を弾き、目に見えない文字を除いて全角→半角
+        $v = DigitInput::prepare($value) ?? '';
         // 括弧・空白を除去（/u が無いと多バイト文字をバイト単位で扱ってしまう）
         $v = preg_replace('/[()（）\s]/u', '', $v) ?? '';
         // ハイフン/ダッシュ類 → 半角ハイフン

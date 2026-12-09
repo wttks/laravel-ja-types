@@ -33,7 +33,8 @@ trait ValidatesValueObject
         try {
             $make((string) $value);
         } catch (InvalidArgumentException $e) {
-            $fail($e->getMessage());
+            // 文言には入力値が入る。不正な UTF-8 のままだと 422 の JSON を作れないので置き換える
+            $fail(mb_scrub($e->getMessage(), 'UTF-8'));
         }
     }
 }

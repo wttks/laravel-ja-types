@@ -53,16 +53,24 @@ class DigitInputStrictnessTest extends TestCase
     }
 
     /**
-     * 許す区切り。全角ハイフン・各種ダッシュ・長音・半角長音・半角/全角空白・タブ・ノーブレークスペース。
-     * NBSP は PHP の /u 付き \s が空白として扱う。Web からコピーした値に混じりやすいので許す側に置く
+     * 許す区切り。全角ハイフン・各種ダッシュ・長音・半角長音・半角/全角空白・タブ・ノーブレークスペース・全角幅の空白(U+2003)と、
+     * 取り除く不可視文字（ゼロ幅スペース・BOM・方向制御・WORD JOINER）。
+     * NBSP は PHP の /u 付き \s が空白として扱う。Web や連絡先アプリからコピーした値に混じりやすいので許す側に置く
      */
-    private const ALLOWED_SEPARATORS = ['-', '－', '‐', '‑', '–', '—', '―', '−', 'ー', 'ｰ', ' ', '　', "\t", "\u{00A0}"];
+    public const ALLOWED_SEPARATORS = [
+        '-', '－', '‐', '‑', '‒', '–', '—', '―', '⁃', '−', 'ー', 'ｰ',
+        ' ', '　', "\t", "\u{00A0}", "\u{2003}",
+        "\u{200B}", "\u{200D}", "\u{200E}", "\u{FEFF}", "\u{202D}", "\u{202C}", "\u{2066}", "\u{2060}",
+    ];
 
     /**
      * 許さない文字。英字（全角は半角に直してから判定される）・記号・〒やTの位置違い・
-     * 改行以外の制御文字・ゼロ幅スペース・不正な UTF-8
+     * 空白以外の制御文字・数字以外の「数字」（アラビア・上付き・丸数字・漢数字・数学用太字）・罫線・不正な UTF-8
      */
-    private const FORBIDDEN_CHARS = ['a', 'Z', 'ａ', 'T', '〒', '.', '/', '#', '+', '_', ',', ':', '(', '*', "\0", "\u{200B}", "\xff"];
+    public const FORBIDDEN_CHARS = [
+        'a', 'Z', 'ａ', 'T', '〒', '.', '/', '#', '+', '_', ',', ':', '(', '*', '・', '─',
+        "\0", "\x1B", "\x7F", '٣', '²', '①', '一', '𝟏', '৩', "\xff", "\xc0\xb1",
+    ];
 
     #[DataProvider('digitTypes')]
     public function test_許す区切りを挟んでも同じ値になる(Closure $make, string $valid, string $expected): void
@@ -262,5 +270,190 @@ class DigitInputStrictnessTest extends TestCase
             });
             $this->assertTrue($failed, get_class($rule).' が通してしまった: '.$input);
         }
+    }
+
+    /**
+     * 桁数の境界。チェックデジットの検査より前に桁数で落ちることを文言で確かめる
+     * （expectException だけだと、桁数の判定を緩めてもチェックデジット不一致で落ちて見逃す）。
+     *
+     * @return array<string, array{0: Closure(string): object, 1: string, 2: string}>
+     */
+    public static function lengthErrors(): array
+    {
+        return [
+            '郵便番号6桁' => [static fn (string $v) => PostalCode::of($v), '123456', '7桁'],
+            '郵便番号8桁' => [static fn (string $v) => PostalCode::of($v), '12345678', '7桁'],
+            '電話9桁' => [static fn (string $v) => PhoneNumber::of($v), '012345678', '形式'],
+            '電話12桁' => [static fn (string $v) => PhoneNumber::of($v), '012345678901', '形式'],
+            '法人番号12桁' => [static fn (string $v) => CorporateNumber::of($v), '700001205000', '13桁'],
+            '法人番号14桁' => [static fn (string $v) => CorporateNumber::of($v), '70000120500021', '13桁'],
+            'インボイス12桁' => [static fn (string $v) => InvoiceNumber::of($v), 'T700001205000', '13桁'],
+            'インボイス14桁' => [static fn (string $v) => InvoiceNumber::of($v), 'T70000120500021', '13桁'],
+            '銀行コード5桁' => [static fn (string $v) => BankCode::of($v), '12345', '4桁'],
+            '支店コード4桁' => [static fn (string $v) => BranchCode::of($v), '1234', '3桁'],
+            '口座番号8桁' => [static fn (string $v) => BankAccountNumber::of($v), '12345678', '1〜7桁'],
+            'ゆうちょ記号4桁' => [static fn (string $v) => YuchoKigo::of($v), '1002', '5桁'],
+            'ゆうちょ記号6桁' => [static fn (string $v) => YuchoKigo::of($v), '100239', '5桁'],
+            'ゆうちょ番号9桁' => [static fn (string $v) => YuchoBango::of($v), '123456789', '1〜8桁'],
+            'JAN7桁' => [static fn (string $v) => JanCode::of($v), '4901234', '8桁または13桁'],
+            'JAN9桁' => [static fn (string $v) => JanCode::of($v), '490123477', '8桁または13桁'],
+            'JAN12桁' => [static fn (string $v) => JanCode::of($v), '012345678905', '8桁または13桁'],
+            'JAN14桁' => [static fn (string $v) => JanCode::of($v), '04901234567894', '8桁または13桁'],
+        ];
+    }
+
+    #[DataProvider('lengthErrors')]
+    public function test_桁数の境界の外は桁数の文言でエラー(Closure $make, string $input, string $phrase): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($phrase);
+        $make($input);
+    }
+
+    public function test_桁数の下限ちょうどは通る(): void
+    {
+        $this->assertSame('0000001', BankAccountNumber::of('1')->value());
+        $this->assertSame('00000001', YuchoBango::of('1')->value());
+        $this->assertSame('000', BranchCode::of('0')->value());
+        $this->assertSame('0000', BankCode::of('0')->value());
+        $this->assertSame('0312345678', PhoneNumber::of('0312345678')->value());
+        $this->assertSame('09012345678', PhoneNumber::of('09012345678')->value());
+    }
+
+    public function test_先頭の〒やTの前の空白はNBSPなどでも通る(): void
+    {
+        foreach ([' ', '　', "\u{00A0}", "\u{2003}", "\t", "\u{FEFF}"] as $sp) {
+            $this->assertSame('1234567', PostalCode::of($sp.'〒123-4567')->value(), '空白: '.json_encode($sp));
+            $this->assertSame('T7000012050002', InvoiceNumber::of($sp.'T7000012050002')->value(), '空白: '.json_encode($sp));
+        }
+    }
+
+    public function test_〒やTの直後のNULは通らない(): void
+    {
+        // 先頭記号を外した後に trim() し直すと NUL が消えて通っていた
+        foreach ([static fn () => PostalCode::of("〒\0".'1234567'), static fn () => InvoiceNumber::of("T\0".'7000012050002')] as $make) {
+            try {
+                $make();
+                $this->fail('NUL が通ってしまった');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        // 元の入力の前後の NUL は従来どおり trim() で消える
+        $this->assertSame('1234567', PostalCode::of("\0".'〒1234567'."\0")->value());
+    }
+
+    /**
+     * 不正な UTF-8 は mbstring の設定にかかわらずエラー。
+     * mb_substitute_character が '0'(0x30) だと不正バイトが 0 に化けて別の番号（1\xFF → 0010）として、
+     * 'none' だと不正バイトが消えて通っていた。
+     */
+    public function test_不正なUTF8は置換文字の設定にかかわらずエラー(): void
+    {
+        $saved = mb_substitute_character();
+        try {
+            foreach ([0x30, 'none', 'long', 0x3F] as $setting) {
+                mb_substitute_character($setting);
+                foreach ([
+                    static fn () => BankCode::of("1\xFF"),
+                    static fn () => PostalCode::of("12\xFF34567"),
+                    static fn () => PhoneNumber::of("03\xFF12345678"),
+                    static fn () => InvoiceNumber::of("T\xFF7000012050002"),
+                ] as $make) {
+                    try {
+                        $make();
+                        $this->fail('不正な UTF-8 が通ってしまった（設定: '.var_export($setting, true).'）');
+                    } catch (InvalidArgumentException) {
+                        $this->addToAssertionCount(1);
+                    }
+                }
+            }
+        } finally {
+            mb_substitute_character($saved);
+        }
+    }
+
+    public function test_内部エンコーディングがUTF8以外でも全角入力を同じに扱う(): void
+    {
+        $saved = mb_internal_encoding();
+        try {
+            mb_internal_encoding('SJIS-win');
+            $this->assertSame('1234567', PostalCode::of('〒１２３－４５６７')->value());
+            $this->assertSame('03-1234-5678', PhoneNumber::of('０３－１２３４－５６７８')->value());
+            $this->assertSame('T7000012050002', InvoiceNumber::of('Ｔ７０００－０１２０－５０００２')->value());
+        } finally {
+            mb_internal_encoding($saved);
+        }
+    }
+
+    public function test_ルールのエラー文は不正なUTF8を含まずJSONにできる(): void
+    {
+        // エラー文に入力値が入るため、不正なバイトが残ると Laravel が 422 の JSON を作れなかった
+        $messages = [];
+        (new Rules\BankCode)->validate('bank_code', "1\xFF", function (string $message) use (&$messages) {
+            $messages[] = $message;
+        });
+        $this->assertCount(1, $messages);
+        $this->assertTrue(mb_check_encoding($messages[0], 'UTF-8'));
+        $this->assertNotFalse(json_encode($messages));
+        $this->assertStringContainsString('金融機関コードは4桁の数字で入力してください', $messages[0]);
+    }
+
+    public function test_電話番号は許す区切りをどこに挟んでも数字は同じ(): void
+    {
+        foreach (self::ALLOWED_SEPARATORS as $sep) {
+            foreach (['03'.$sep.'1234'.$sep.'5678', $sep.'0312345678', '0312345678'.$sep, '(03)'.$sep.'12345678'] as $input) {
+                $this->assertSame('0312345678', PhoneNumber::of($input)->digits(), '入力: '.json_encode($input, JSON_UNESCAPED_UNICODE));
+            }
+        }
+    }
+
+    public function test_電話番号の途中に許さない文字があるとエラー(): void
+    {
+        // 括弧は電話番号では区切りとして許す（位置は問わない・従来どおり）
+        foreach (array_diff(self::FORBIDDEN_CHARS, ['(']) as $ch) {
+            foreach (['03'.$ch.'1234-5678', '03-1234'.$ch.'5678'] as $input) {
+                try {
+                    PhoneNumber::of($input);
+                    $this->fail('通ってしまった入力: '.json_encode($input, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                } catch (InvalidArgumentException) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+        }
+    }
+
+    public function test_桁数に余裕のある型でも許さない文字は1文字でエラー(): void
+    {
+        // 口座番号・ゆうちょ番号は後段が strlen だけなので、判定を /[^\d]/u に緩めると '1٣2' が 001٣2 で通ってしまう（前後の NUL は trim で消えるので数字で挟む）
+        foreach (self::FORBIDDEN_CHARS as $ch) {
+            foreach ([
+                static fn () => BankAccountNumber::of('1'.$ch.'2'),
+                static fn () => YuchoBango::of('1'.$ch.'2'),
+                static fn () => BankCode::of('1'.$ch.'2'),
+                static fn () => BranchCode::of('1'.$ch.'2'),
+            ] as $make) {
+                try {
+                    $make();
+                    $this->fail('通ってしまった文字: '.json_encode($ch, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                } catch (InvalidArgumentException) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+        }
+    }
+
+    public function test_金融機関コードの空はコードの文言でエラー(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('金融機関コードは4桁の数字で入力してください');
+        BankCode::of('abcd');
+    }
+
+    public function test_支店コードの空は支店コードの文言でエラー(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('支店コードは3桁の数字で入力してください');
+        BranchCode::of('');
     }
 }

@@ -18,8 +18,8 @@ final class PostalCode
     public static function of(string $value): self
     {
         // 全角→半角・先頭の〒を除去。区切り（空白・ハイフン類）以外の文字が混じっていればエラー（v1.4.0）
-        $v = preg_replace('/^〒/u', '', DigitInput::toHalfWidth($value)) ?? '';
-        $digits = DigitInput::digits($v) ?? '';
+        $v = DigitInput::prepare($value);
+        $digits = $v === null ? '' : (DigitInput::digitsOfPrepared(preg_replace('/^〒/u', '', $v) ?? '') ?? '');
 
         if (! preg_match('/^\d{7}$/', $digits)) {
             throw new InvalidArgumentException("郵便番号は7桁の数字で入力してください: {$value}");

@@ -18,8 +18,8 @@ final class InvoiceNumber
     public static function of(string $value): self
     {
         // 先頭の T/t だけ許して除去。残りに区切り（空白・ハイフン類）以外の文字が混じっていればエラー（v1.4.0）
-        $body = preg_replace('/^[Tt]/', '', DigitInput::toHalfWidth($value)) ?? '';
-        $digits = DigitInput::digits($body) ?? '';
+        $v = DigitInput::prepare($value);
+        $digits = $v === null ? '' : (DigitInput::digitsOfPrepared(preg_replace('/^[Tt]/', '', $v) ?? '') ?? '');
 
         if (strlen($digits) !== 13) {
             throw new InvalidArgumentException("インボイス番号は T + 13桁の数字で入力してください: {$value}");
