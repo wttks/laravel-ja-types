@@ -8,9 +8,7 @@ use Wttks\JaTypes\ValueObjects\CorporateNumber;
 
 class CorporateNumberTest extends TestCase
 {
-    // 国税庁公式サンプル: 1234567890123
-    // チェックデジット検証のため、実在する法人番号を使用
-    // 例: トヨタ自動車 4800030000001（架空値でチェックデジット一致するものを使用）
+    // 正常値は buildValid() で作る。一次情報の例（国税庁 checkdigit.pdf）は test_国税庁の計算例 で確かめる
 
     public function test_有効な法人番号を受け入れる(): void
     {
@@ -59,6 +57,21 @@ class CorporateNumberTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('チェックデジット');
         CorporateNumber::of('0000000000009');
+    }
+
+    public function test_国税庁の計算例どおりに判定する(): void
+    {
+        // https://www.houjin-bangou.nta.go.jp/documents/checkdigit.pdf の例: 基礎番号 700110005901 → 8
+        $this->assertSame('8700110005901', CorporateNumber::of('8700110005901')->value());
+        // 先頭を 9 にしたものは弾く（「9 なら通す」のような変更を捕まえる）
+        foreach (['9700110005901', '0700110005901', '1700110005901'] as $wrong) {
+            try {
+                CorporateNumber::of($wrong);
+                $this->fail('通ってしまった: '.$wrong);
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('チェックデジット', $e->getMessage());
+            }
+        }
     }
 
     public function test_実在の法人番号を受け入れる(): void

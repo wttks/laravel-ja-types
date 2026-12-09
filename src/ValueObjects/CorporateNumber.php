@@ -9,7 +9,7 @@ use Wttks\JaTypes\Support\DigitInput;
  * 法人番号 ValueObject
  *
  * 13桁数字・国税庁チェックデジットアルゴリズムで検証。
- * 参考: https://www.nta.go.jp/taxes/tetsuzuki/mynumber/houjin/02.htm
+ * 参考: https://www.houjin-bangou.nta.go.jp/documents/checkdigit.pdf
  */
 final class CorporateNumber
 {

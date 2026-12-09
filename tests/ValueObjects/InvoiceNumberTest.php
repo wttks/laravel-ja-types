@@ -53,6 +53,21 @@ class InvoiceNumberTest extends TestCase
         InvoiceNumber::of('T0000000000009');
     }
 
+    public function test_国税庁の計算例どおりに判定する(): void
+    {
+        // 法人番号の計算例（基礎番号 700110005901 → 8）に T を付けたもの
+        $this->assertSame('T8700110005901', InvoiceNumber::of('T8700110005901')->value());
+        $this->assertSame('T7000012050002', InvoiceNumber::of('T7000012050002')->value());
+        foreach (['T9700110005901', 'T0700110005901'] as $wrong) {
+            try {
+                InvoiceNumber::of($wrong);
+                $this->fail('通ってしまった: '.$wrong);
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('チェックデジット', $e->getMessage());
+            }
+        }
+    }
+
     private static function buildValid(string $base12): string
     {
         $sum = 0;
