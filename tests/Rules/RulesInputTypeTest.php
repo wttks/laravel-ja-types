@@ -34,7 +34,7 @@ class RulesInputTypeTest extends TestCase
             'BankAccountNumber' => [new Rules\BankAccountNumber, '1234567', 'abcdefg'],
             'InvoiceNumber' => [new Rules\InvoiceNumber, 'T7000012050002', 'T1234567890123'],
             'BankAccountType' => [new Rules\BankAccountType, '普通', '定期'],
-            'YuchoKigo' => [new Rules\YuchoKigo, '10023', '10020'],
+            'YuchoKigo' => [new Rules\YuchoKigo, '10020', '10023'],
             'YuchoBango' => [new Rules\YuchoBango, '12345671', 'abcdefgh'],
             'JanCode' => [new Rules\JanCode, '4901234567894', '4901234567890'],
         ];

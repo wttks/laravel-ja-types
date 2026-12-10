@@ -8,8 +8,18 @@ use Wttks\JaTypes\Support\DigitInput;
 /**
  * ゆうちょ銀行 記号 ValueObject
  *
- * 通帳左上の5桁数字（例: 10020）
- * 末尾がチェックデジット（mod 9 アルゴリズム）
+ * 通帳・キャッシュカード・振替口座の通知などに書かれた5桁の数字（例: 10020）。
+ * 0埋めはしない。先頭 0 の記号（振替口座）は文字列で渡すこと（整数 110 は5桁のエラーになる）。
+ *
+ * 形だけを検査する（v1.4.1）: 5桁・先頭は 0 か 1・末尾は 0。
+ * 出典はゆうちょ銀行の「振込用の店名・預金種目・口座番号」変換ページの js/kouza_1.js（validate()）。
+ *   https://www.jp-bank.japanpost.jp/kojin/sokin/furikomi/kouza/kj_sk_fm_kz_1.html
+ *
+ * チェックデジットはあえて見ない（2026-12-10 決定）。
+ * - 公式のチェックデジットは記号の4桁目で、番号8桁も使って計算するため、記号だけでは検査できない
+ * - 振替口座（先頭 0）は公開口座4件で公式の式と一致したが、総合口座（先頭 1）は実データで検算できなかった
+ * - 一般の銀行の口座番号（BankAccountNumber）も検査していないので、それにそろえる
+ * v1.4.0 までの「1〜4桁目の合計 mod 9 = 5桁目」は出典のない誤りで、本物の記号の大半を弾いていた。
  */
 final class YuchoKigo
 {
@@ -24,26 +34,12 @@ final class YuchoKigo
             throw new InvalidArgumentException("ゆうちょ記号は5桁の数字で入力してください: {$value}");
         }
 
-        if (! self::isValidCheckDigit($digits)) {
-            throw new InvalidArgumentException("ゆうちょ記号のチェックデジットが正しくありません: {$value}");
+        // 先頭 0＝振替口座、先頭 1＝総合口座・通常貯金・通常貯蓄貯金。末尾は常に 0（公式の validate() と同じ）
+        if (! preg_match('/^[01]\d{3}0$/', $digits)) {
+            throw new InvalidArgumentException("ゆうちょ記号は先頭が0か1、末尾が0の数字です: {$value}");
         }
 
         return new self($digits);
-    }
-
-    /**
-     * ゆうちょ記号チェックデジット（mod 9）
-     * 1〜4桁目の合計 mod 9 = 5桁目
-     */
-    private static function isValidCheckDigit(string $digits): bool
-    {
-        $sum = 0;
-        for ($i = 0; $i < 4; $i++) {
-            $sum += (int) $digits[$i];
-        }
-        $expected = $sum % 9;
-
-        return (int) $digits[4] === $expected;
     }
 
     public function value(): string
