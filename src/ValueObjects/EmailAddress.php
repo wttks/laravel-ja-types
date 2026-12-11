@@ -7,7 +7,7 @@ use InvalidArgumentException;
 /**
  * メールアドレス ValueObject
  *
- * filter_var(FILTER_VALIDATE_EMAIL) で検証。
+ * filter_var(FILTER_VALIDATE_EMAIL) で検証。IP アドレスを直接書いた形（a@[127.0.0.1]）は弾く（v1.4.2）。
  * 保持形式: 小文字正規化済み
  */
 final class EmailAddress
@@ -37,6 +37,14 @@ final class EmailAddress
         }
 
         if (! filter_var($value, FILTER_VALIDATE_EMAIL)) {
+            throw new InvalidArgumentException("メールアドレスの形式が正しくありません: {$value}");
+        }
+
+        // filter_var は a@[127.0.0.1] や a@[IPv6:::1] のように IP アドレスを直接書いた形も通すが、
+        // 業務で使うアドレスとしては無いので弾く（v1.4.2。Go 版 go-ja-types と同じ）。
+        // ドメインは最後の @ より後ろ。"a@[1.2.3.4]"@example.com のように引用部の中にある [ は対象にしない
+        $domain = substr($value, strrpos($value, '@') + 1);
+        if (str_starts_with($domain, '[')) {
             throw new InvalidArgumentException("メールアドレスの形式が正しくありません: {$value}");
         }
 

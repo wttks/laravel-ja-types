@@ -54,6 +54,43 @@ class EmailAddressTest extends TestCase
         $this->assertTrue($failed);
     }
 
+    /**
+     * filter_var は IP アドレスを直接書いた形を通すが、v1.4.2 から弾く。
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('ipLiteralProvider')]
+    public function test_IPアドレスを直接書いた形は無効(string $value): void
+    {
+        $this->assertNotFalse(filter_var($value, FILTER_VALIDATE_EMAIL), 'filter_var 自体は通す形で試す');
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('メールアドレスの形式が正しくありません');
+        EmailAddress::of($value);
+    }
+
+    public static function ipLiteralProvider(): array
+    {
+        return [
+            'IPv4' => ['a@[127.0.0.1]'],
+            'IPv6' => ['a@[IPv6:::1]'],
+            '大文字小文字' => ['A@[IPV6:2001:DB8::1]'],
+        ];
+    }
+
+    public function test_IPアドレスを直接書いた形はルール経由でも入力エラー(): void
+    {
+        $failed = null;
+        (new Rules\EmailAddress)->validate('email', 'a@[127.0.0.1]', function ($m) use (&$failed) {
+            $failed = $m;
+        });
+        $this->assertNotNull($failed);
+    }
+
+    /** ドメインは最後の @ より後ろだけを見る。引用部の中の [ は対象にしない（過剰に弾かない） */
+    public function test_引用部の中の角括弧は弾かない(): void
+    {
+        $this->assertSame('"a@[1.2.3.4]"@example.com', EmailAddress::of('"a@[1.2.3.4]"@example.com')->value());
+        $this->assertSame('a@example.com', EmailAddress::of('a@example.com')->value());
+    }
+
     public function test_空は空の文言でエラー(): void
     {
         $this->expectException(InvalidArgumentException::class);
